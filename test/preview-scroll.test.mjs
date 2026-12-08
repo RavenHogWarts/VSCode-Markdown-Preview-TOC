@@ -52,11 +52,13 @@ const headings = Array.from({ length: 120 }, (_, i) =>
   `<p class="code-line" data-line="${3*i+1}">${'A paragraph that wraps across lines. '.repeat(60)}</p>`
 ).join('');
 
-test('native body and independent sidebar positions survive preview recreation and passive refresh', {
+const browserOptions = {
   skip: !chrome || !existsSync(join(media, 'index.js'))
     ? 'Set CHROMIUM_EXECUTABLE_PATH and VSCODE_MARKDOWN_MEDIA for the browser regression' : false,
   timeout: 45000,
-}, async t => {
+};
+
+async function openFixture(t) {
   const render = await configRenderer();
   const panels = { A: {}, B: {}, nested: {} };
   const { outputFiles } = await build({
@@ -80,7 +82,9 @@ test('native body and independent sidebar positions survive preview recreation a
     const nested = id === 'nested';
     const config = nested ? render(panels[id]).replace('autoExpandDepth&quot;:3', 'autoExpandDepth&quot;:0') : render(panels[id]);
     const outline = nested ? '<h2 id="intro">Introduction</h2><p style="height:100vh">Intro</p><h2 id="parent">Parent</h2>' + headings.replaceAll('<h2 ', '<h3 ').replaceAll('</h2>', '</h3>') : headings;
-    const content = '<div class="markdown-body">' + config + outline + '</div>';
+    const long = '超长目录标题'.repeat(12) + ' multi word title '.repeat(5) + 'VeryLongIdentifier'.repeat(6);
+    const content = '<div class="markdown-body">' + config.replace('width&quot;:260', 'width&quot;:' + (url.searchParams.has('changed') ? 310 : 260)) +
+      (id === 'layout' ? '<h2 id="parent">' + long + '</h2><h6 id="nested">' + long + '</h6>' : '') + outline + '</div>';
     const settings = { source, line: 0, scrollEditorWithPreview: true, scrollPreviewWithEditor: true };
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head>
       <meta id="vscode-markdown-preview-data" data-settings="${attr(JSON.stringify(settings))}" data-state="${attr(JSON.stringify({ resource: source }))}"
@@ -92,6 +96,11 @@ test('native body and independent sidebar positions survive preview recreation a
       })</script><script src="/pre.js"></script><script src="/index.js"></script>
       </head><body class="vscode-body">${inlineBody ? content : ''}<script src="/toc.js"></script></body></html>` });
   });
+  return { page, errors };
+}
+
+test('native body and independent sidebar positions survive preview recreation and passive refresh', browserOptions, async t => {
+  const { page, errors } = await openFixture(t);
   const open = async panel => {
     await page.goto('http://mdtoc.test/?panel=' + panel);
     await page.waitForSelector('.mdtoc-item.active');
@@ -170,5 +179,88 @@ test('native body and independent sidebar positions survive preview recreation a
   await page.reload();
   await page.waitForSelector('[data-target="h85"].active');
   assert.equal((await position())[1], 740);
+  assert.deepEqual(errors, []);
+});
+
+test('resizing, wrapping and drawer navigation in the rendered preview', browserOptions, async t => {
+  const { page, errors } = await openFixture(t);
+  const handle = page.getByRole('separator', { name: '调整目录宽度' });
+  const width = () => page.locator('#mdtoc-sidebar').evaluate(el => el.offsetWidth);
+  const drag = async (dx, cancel = false) => {
+    const box = await handle.boundingBox();
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, 100);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, 100);
+    if (cancel) await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.mouse.up();
+  };
+  await page.goto('http://mdtoc.test/?panel=layout');
+  await handle.waitFor();
+  await drag(80);
+  assert.equal(await width(), 340);
+  await drag(60, true);
+  assert.equal(await width(), 340);
+  await page.reload();
+  await handle.waitFor();
+  assert.equal(await width(), 340);
+  await page.getByRole('button', { name: '靠右显示' }).click();
+  await drag(-250);
+  assert.equal(await width(), 480);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.markdown-body')).marginRight === '480px');
+  await page.setViewportSize({ width: 410, height: 700 });
+  const fab = page.getByRole('button', { name: '展开目录' });
+  await fab.click();
+  await handle.waitFor();
+  assert.equal(await width(), 378);
+  // Wait for the drawer to finish sliding in before grabbing its inner edge.
+  await page.waitForFunction(() => document.querySelector('#mdtoc-sidebar').getBoundingClientRect().left === 32);
+  await page.setViewportSize({ width: 200, height: 700 });
+  await page.waitForFunction(() => document.querySelector('#mdtoc-sidebar').offsetWidth === 168);
+  await page.setViewportSize({ width: 410, height: 700 });
+  await page.waitForFunction(() => document.querySelector('#mdtoc-sidebar').offsetWidth === 378);
+  await drag(220);
+  assert.equal(await width(), 180);
+  await handle.press('ArrowLeft');
+  assert.equal(await width(), 188);
+  assert.equal(await page.locator('.markdown-body').evaluate(el => getComputedStyle(el).marginRight), '0px');
+  const parent = page.locator('[data-target="parent"]');
+  const nested = page.locator('[data-target="nested"]');
+  for (let i = 0; i < 3; i++) {
+    for (const row of [parent, nested]) {
+      const fits = await row.locator('.mdtoc-text').evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const lines = Array.from(range.getClientRects());
+        const box = el.getBoundingClientRect();
+        return lines.length > 1 && lines.every(line => line.right <= box.right + 1 && line.left >= box.left - 1);
+      });
+      assert.ok(fits);
+    }
+    if (i === 2) {
+      await page.waitForFunction(() => {
+        const track = document.querySelector('.mdtoc-rail-track');
+        const last = document.querySelector('#mdtoc-list .mdtoc-item:last-of-type');
+        if (!track || !last) return false;
+        const end = track.getPointAtLength(track.getTotalLength());
+        return Math.abs(end.y - last.offsetTop - last.offsetHeight) < 1;
+      });
+    }
+    await page.getByRole('button', { name: /切换 TOC 风格/ }).click();
+  }
+  await parent.locator('.mdtoc-toggle').click();
+  assert.equal(await nested.count(), 0);
+  await parent.locator('.mdtoc-toggle').click();
+  await nested.locator('.mdtoc-text').click({ position: { x: 6, y: 38 } });
+  await page.waitForFunction(() => Math.abs(document.querySelector('h6#nested').getBoundingClientRect().top - 16) < 2);
+  await page.getByRole('button', { name: '折叠目录', exact: true }).last().click();
+  await fab.click();
+  assert.equal(await width(), 188);
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await handle.waitFor();
+  assert.equal(await width(), 188);
+  await page.goto('http://mdtoc.test/?panel=layout&changed');
+  await handle.waitFor();
+  assert.equal(await width(), 310);
   assert.deepEqual(errors, []);
 });

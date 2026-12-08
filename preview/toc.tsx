@@ -14,7 +14,7 @@
 //   （autoExpandDepth 在此激活）+ active 祖先链手风琴跟随，显隐由 TocList 纯函数推导；
 //   工具栏「全部展开/收起」从 M1 的哨兵 no-op 接上真实现。
 
-import { useCallback, useLayoutEffect } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal, flushSync } from 'react-dom';
 
@@ -26,6 +26,7 @@ import { useCollapsedNodes } from './hooks/useCollapsedNodes';
 import { useToc } from './hooks/useToc';
 import { useSearch } from './hooks/useSearch';
 import { STYLE_NAMES, type StyleName } from './types';
+import { ResizeHandle } from './components/ResizeHandle';
 import { Header } from './components/Header';
 import { Toolbar } from './components/Toolbar';
 import { TocList } from './components/TocList';
@@ -43,6 +44,13 @@ const COMPACT_WIDTH = 220;
 
 // codec 必须模块级（引用稳定），见 useOverrideState 头注释。
 // 键名/取值约定见 dev/260804/01 §3.1。
+const WIDTH_CODEC: OverrideCodec<number> = {
+  parse: raw => {
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 180 && value <= 480 ? value : null;
+  },
+  serialize: String,
+};
 const POSITION_CODEC: OverrideCodec<'left' | 'right'> = {
   parse: (raw) => (raw === 'left' || raw === 'right' ? raw : null),
   serialize: (v) => v,
@@ -81,7 +89,7 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
     cfg.position,
     POSITION_CODEC
   );
-  const [collapsed, setCollapsed] = useOverrideState<boolean>(
+  const [wideCollapsed, setWideCollapsed] = useOverrideState<boolean>(
     'collapsed',
     cfg.defaultCollapsed,
     COLLAPSED_CODEC
@@ -93,14 +101,16 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
     STYLE_CODEC
   );
 
-  // 配置/状态驱动的 body 副作用。正文让位靠 media/toc.css 读 body 上的
-  // --mdtoc-width 与 mdtoc-right/mdtoc-collapsed class。
-  // 用 useLayoutEffect：在 paint 前同步应用，避免「侧栏先渲染、正文后让位」的一帧闪烁。
-  // 拆成三个 effect：width 只由 cfg 决定；position/collapsed 由 resolved state 决定——
-  // 不能再让 cfg 直写这两个 class，否则与即时层双写打架（dev/260804/06 §9 风险 1）。
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const collapsed = narrow ? !drawerOpen : wideCollapsed;
   useLayoutEffect(() => {
-    document.body.style.setProperty('--mdtoc-width', cfg.width + 'px');
-  }, [cfg]);
+    if (!narrow) setDrawerOpen(false);
+  }, [narrow]);
+  const baseWidth = Number.isFinite(cfg.width) ? Math.max(180, Math.min(480, cfg.width)) : 260;
+  const [width, setWidth] = useOverrideState('width', baseWidth, WIDTH_CODEC);
+  useLayoutEffect(() => {
+    document.body.style.setProperty('--mdtoc-preferred-width', width + 'px');
+  }, [width]);
   useLayoutEffect(() => {
     document.body.classList.toggle('mdtoc-right', position === 'right');
   }, [position]);
@@ -140,7 +150,8 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
   // 折叠交互：标题/工具栏切换（经 setCollapsed 持久化）；FAB 展开。
   const changeCollapsed = (next: boolean) => {
     document.body.classList.add('mdtoc-layout-interactive');
-    setCollapsed(next);
+    if (narrow) setDrawerOpen(!next);
+    else setWideCollapsed(next);
   };
   const changePosition = (next: 'left' | 'right') => {
     document.body.classList.add('mdtoc-layout-interactive');
@@ -161,6 +172,9 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
 
   return (
     <>
+      {cfg.enabled && !collapsed && (
+        <ResizeHandle key={position} position={position} width={width} onCommit={setWidth} />
+      )}
       <Header onToggle={toggleCollapsed}>
         <Toolbar
           position={position}

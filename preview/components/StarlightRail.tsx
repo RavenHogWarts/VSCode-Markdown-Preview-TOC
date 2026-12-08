@@ -105,7 +105,7 @@ export function StarlightRail({ navRef, items, collapsedIds, visibleIds, activeI
       dot: activeSegs.length > 0
         ? { x: activeSegs[activeSegs.length - 1].x, y: activeSegs[activeSegs.length - 1].bottom }
         : null,
-      height: nav.scrollHeight,
+      height: segs[segs.length - 1].bottom,
     });
   }, [navRef, items, collapsedIds, visibleIds, activeId, resizeTick]);
 
