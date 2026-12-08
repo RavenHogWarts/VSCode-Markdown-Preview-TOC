@@ -18,6 +18,11 @@
 body > :not(#mdtoc-sidebar):not(style):not(script):not(meta):not(link) {
   margin-left: var(--mdtoc-width);
   margin-right: 0;
+}
+
+/* 原生恢复滚动前即使用最终正文宽度。仅用户切换布局时播放过渡。 */
+body.mdtoc-layout-interactive .markdown-body,
+body.mdtoc-layout-interactive > :not(#mdtoc-sidebar):not(style):not(script):not(meta):not(link) {
   transition: margin-left 0.2s ease, margin-right 0.2s ease;
 }
 
@@ -180,6 +185,7 @@ body.mdtoc-right #mdtoc-sidebar {
 #mdtoc-list {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   overflow-x: hidden;
   padding: 6px 0;
   /* starlight 轨道线 SVG（.mdtoc-rail）以本容器为定位基准。 */

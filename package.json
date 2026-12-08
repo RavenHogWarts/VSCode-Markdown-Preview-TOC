@@ -2,7 +2,7 @@
   "name": "markdown-preview-toc",
   "displayName": "Markdown Preview TOC",
   "description": "在原生 Markdown 预览页面内注入左侧目录边栏，支持点击跳转与滚动高亮。",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "publisher": "RavenHogwarts",
   "license": "GPL-3.0-or-later",
   "repository": {
@@ -141,6 +141,7 @@
     "cross-env": "^7.0.3",
     "esbuild": "^0.21.0",
     "lucide-react": "^1.28.0",
+    "playwright-core": "1.62.1",
     "typescript": "^5.4.0"
   },
   "dependencies": {

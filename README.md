@@ -19,6 +19,7 @@
 
 - **预览内 TOC 边栏**：固定在 Markdown 预览（`Ctrl+Shift+V`）左侧或右侧，与正文并排，不遮挡内容。
 - **点击跳转**：点击 TOC 项，正文平滑滚动到对应标题（跳转期间挂起高亮跟随，避免抖动）。
+- **标签切换**：同一预览实例记住正文和目录各自的滚动位置。浏览其他标签后回来，仍可从原处继续阅读。
 - **滚动高亮**：滚动正文时，TOC 自动高亮当前可见标题（`IntersectionObserver`，视口顶部 30% 带内算「当前」）；高亮项超出 TOC 视区时自动滚入可见。
 - **子树折叠 / 展开**：点击父项折叠其子树；按 `autoExpandDepth` 自动展开到第 N 层；点击位于折叠子树内的项时，其全部祖先自动展开并跟随。
 - **整体折叠 / 浮出 FAB**：点击头部整体收起，折叠后浮出 `☰` 悬浮按钮一键展开。
@@ -29,7 +30,7 @@
 - **主题适配**：全部使用 `--vscode-*` 主题变量，明亮 / 暗黑 / 高对比度下颜色正确。
 - **响应式**：窄屏（≤720px）自动浮动抽屉化，不挤压正文。
 - **零侵入**：不改你的 `.md` 源文件；TOC 完全在预览 DOM 内生成。
-- **大文档无压力**：TOC 生成是 O(n) 扫描，`IntersectionObserver` 只观察标题，滚动时不重算。
+- **大文档无压力**：TOC 生成是 O(n) 扫描，正文滚动时按动画帧合并标题位置测量。
 
 ### 布局示意
 
@@ -165,7 +166,7 @@ CSS 已设 `scroll-margin-top`。若仍有遮挡（如你自定义了固定头�
 不保证，面向桌面版。
 
 **Q：大文档会卡吗？**
-不会。TOC 生成是 O(n) 扫描，`IntersectionObserver` 只观察标题，滚动时不重算。仓库内的 [`sample/sample.md`](./sample/sample.md) 是为此设计的综合验证文档（覆盖深嵌套、跨级、重复标题、特殊字符、大段可滚动正文等）。
+不会。TOC 生成是 O(n) 扫描，正文滚动时按动画帧合并标题位置测量。仓库内的 [`sample/sample.md`](./sample/sample.md) 是为此设计的综合验证文档（覆盖深嵌套、跨级、重复标题、特殊字符、大段可滚动正文等）。
 
 ---
 
@@ -200,6 +201,8 @@ pnpm run build          # 生成 dist/extension.js + media/toc.js
 | `pnpm run typecheck` | TypeScript 类型检查（不产出）                         |
 | `pnpm test`          | 运行 `test/*.test.ts`（esbuild 编译 → `node --test`） |
 | `pnpm run package`   | 打包为 `.vsix`                                        |
+
+浏览器滚动回归使用本机 Chromium 和 VS Code 内置的 Markdown 预览脚本。可用 `CHROMIUM_EXECUTABLE_PATH` 指定浏览器，`VSCODE_MARKDOWN_MEDIA` 指向 VS Code 的 `extensions/markdown-language-features/media` 目录。缺少运行环境时，`pnpm test` 会标记该用例为跳过。
 
 完整设计与实现文档见 [`dev/`](./dev)。
 

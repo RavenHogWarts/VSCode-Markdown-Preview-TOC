@@ -16,8 +16,9 @@
 
 import { useCallback, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 
+import { trackBodyPosition } from './lib/scrollPosition';
 import { useConfig } from './hooks/useConfig';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useOverrideState, type OverrideCodec } from './hooks/useOverrideState';
@@ -58,11 +59,11 @@ const STYLE_CODEC: OverrideCodec<StyleName> = {
 function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLElement }) {
   const cfg = useConfig();
   const narrow = useMediaQuery(NARROW_QUERY);
-  const { items, activeId, visibleIds, jump } = useToc(cfg);
+  const { items, activeId, visibleIds, pendingFollow, beginReadingScroll, jump } = useToc(cfg);
 
   // 页内搜索（v2-M4）：原生预览无 find-in-page，Ctrl/Cmd+F 唤起自实现搜索栏。
   // 与 TOC 功能正交（markdownToc.enabled=false 时也可用），高亮走 CSS Custom Highlight。
-  const search = useSearch();
+  const search = useSearch(beginReadingScroll);
 
   // 子树折叠（M2）：折叠集三态管理 + autoExpandDepth 激活 + 手风琴跟随——
   // activeId 的祖先链作为会话 overlay 从折叠集减除：全部折叠时滚动正文，
@@ -137,12 +138,21 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
   }, []);
 
   // 折叠交互：标题/工具栏切换（经 setCollapsed 持久化）；FAB 展开。
-  const toggleCollapsed = () => setCollapsed(!collapsed);
-  const expand = () => setCollapsed(false);
+  const changeCollapsed = (next: boolean) => {
+    document.body.classList.add('mdtoc-layout-interactive');
+    setCollapsed(next);
+  };
+  const changePosition = (next: 'left' | 'right') => {
+    document.body.classList.add('mdtoc-layout-interactive');
+    setPosition(next);
+  };
+  const toggleCollapsed = () => changeCollapsed(!collapsed);
+  const expand = () => changeCollapsed(false);
 
   const backToTop = useCallback(() => {
+    beginReadingScroll();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [beginReadingScroll]);
 
   // 风格循环切换（02 §3.2：单按钮循环省横向空间，4 按钮在窄 sidebar 挤不下）。
   const cycleStyle = () => {
@@ -156,7 +166,7 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
           position={position}
           collapsed={collapsed}
           styleName={style}
-          onPosition={setPosition}
+          onPosition={changePosition}
           onToggleCollapsed={toggleCollapsed}
           onSetAllNodes={setAllNodes}
           onBackToTop={backToTop}
@@ -167,6 +177,7 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
       <TocList
         items={items}
         activeId={activeId}
+        pendingFollow={pendingFollow}
         visibleIds={visibleIds}
         styleName={style}
         minDepth={cfg.minDepth}
@@ -226,18 +237,32 @@ function mount() {
   document.body.appendChild(searchbar);
 
   const root = createRoot(sidebar);
-  root.render(<App fabHost={fab} searchHost={searchbar} />);
+  // 原生预览会按正文高度恢复滚动比例。先同步确定边栏宽度和折叠状态。
+  flushSync(() => root.render(<App fabHost={fab} searchHost={searchbar} />));
 
+  const stopTracking = document.body.classList.contains('mdtoc-disabled') ? undefined : trackBodyPosition();
   w.__mdtoc_cleanup__ = () => {
+    stopTracking?.();
     try {
       root.unmount(); // React 卸载 → 各 hook 的 useEffect cleanup 断开 observer/监听
     } catch {
       /* 已卸载则忽略 */
     }
+    document.body.classList.remove('mdtoc-layout-interactive');
     sidebar.remove();
     fab.remove();
     searchbar.remove();
   };
 }
 
-mount();
+// previewScripts 异步加载，可能早于原生脚本插入正文和配置 meta。
+if (document.getElementById('vscode-markdown-preview-data') && !document.querySelector('.markdown-body')) {
+  const content = new MutationObserver(() => {
+    if (!document.querySelector('.markdown-body')) return;
+    content.disconnect();
+    mount();
+  });
+  content.observe(document.body, { childList: true });
+} else {
+  mount();
+}
