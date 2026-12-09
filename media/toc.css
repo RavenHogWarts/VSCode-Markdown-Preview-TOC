@@ -620,3 +620,14 @@ body.mdtoc-disabled > :not(#mdtoc-sidebar):not(style):not(script):not(meta):not(
   margin-left: 0 !important;
   margin-right: 0 !important;
 }
+
+/* In an activity-bar view the workbench owns the sidebar's width and position. */
+body.mdtoc-editor #mdtoc-sidebar {
+  width: 100%;
+  box-shadow: none;
+  border: 0;
+}
+body.mdtoc-editor #mdtoc-header .mdtoc-searchbar-input {
+  flex: 1;
+  min-width: 0;
+}

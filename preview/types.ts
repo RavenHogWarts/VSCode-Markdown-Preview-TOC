@@ -5,6 +5,10 @@
 export const STYLE_NAMES = ['indented', 'pill', 'starlight'] as const;
 export type StyleName = (typeof STYLE_NAMES)[number];
 
+export function normalizeStyle(value: unknown): StyleName {
+  return STYLE_NAMES.find(style => style === value) ?? 'indented';
+}
+
 export interface MdtocConfig {
   enabled: boolean;
   width: number;
@@ -32,3 +36,12 @@ export interface TocItem {
   /** 其后紧邻存在 level 更大的项（= 可折叠父项）。由 lib/tree.ts markTree 在 rebuild 时标记。 */
   hasChildren: boolean;
 }
+
+export interface EditorHighlight {
+  activeId: string | null;
+  visibleIds: string[];
+}
+
+export type EditorUpdate =
+  | { type: 'outline'; revision: number; resource: string; items: TocItem[]; config: MdtocConfig; highlight: EditorHighlight; error?: string }
+  | { type: 'highlight'; revision: number; highlight: EditorHighlight };

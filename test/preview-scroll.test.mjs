@@ -24,7 +24,7 @@ async function configRenderer() {
     format: 'cjs', platform: 'node', external: ['vscode'],
   });
   const module = { exports: {} };
-  const vscode = { workspace: {
+  const vscode = { commands: { registerCommand() {} }, window: { registerWebviewViewProvider() {} }, workspace: {
     onDidChangeConfiguration() {},
     getConfiguration: () => ({ get: (_, fallback) => fallback }),
   } };
@@ -246,7 +246,16 @@ test('resizing, wrapping and drawer navigation in the rendered preview', browser
         return Math.abs(end.y - last.offsetTop - last.offsetHeight) < 1;
       });
     }
-    await page.getByRole('button', { name: /切换 TOC 风格/ }).click();
+    if (i < 2) {
+      const next = ['pill', 'starlight'][i];
+      await page.evaluate(style => {
+        const content = document.querySelector('.markdown-body').cloneNode(true);
+        const meta = content.querySelector('#mdtoc-config');
+        meta.dataset.config = JSON.stringify({ ...JSON.parse(meta.dataset.config), style });
+        window.postMessage({ type: 'updateContent', source: 'file:///same.md', content: content.outerHTML }, '*');
+      }, next);
+      await page.waitForSelector('body.mdtoc-style-' + next);
+    }
   }
   await parent.locator('.mdtoc-toggle').click();
   assert.equal(await nested.count(), 0);

@@ -40,8 +40,8 @@ interface StoredCollapsed {
 }
 
 /** 从 localStorage 复原折叠模式；无有效记忆或配置已变 → 'auto'。 */
-function loadMode(autoExpandDepth: number): CollapsedMode {
-  const raw = lsGet(LS_KEY);
+function loadMode(autoExpandDepth: number, storageKey: string): CollapsedMode {
+  const raw = lsGet(storageKey);
   if (raw === null) return 'auto';
   try {
     const stored = JSON.parse(raw) as StoredCollapsed;
@@ -64,8 +64,8 @@ function loadMode(autoExpandDepth: number): CollapsedMode {
 }
 
 /** 写入（带当前配置快照）。raw 为裸值：'__all__' 或 JSON 数组串。 */
-function saveMode(raw: string, autoExpandDepth: number): void {
-  lsSet(LS_KEY, JSON.stringify({ d: autoExpandDepth, v: raw }));
+function saveMode(raw: string, autoExpandDepth: number, storageKey: string): void {
+  lsSet(storageKey, JSON.stringify({ d: autoExpandDepth, v: raw }));
 }
 
 export interface UseCollapsedNodesResult {
@@ -82,9 +82,22 @@ export interface UseCollapsedNodesResult {
 export function useCollapsedNodes(
   items: TocItem[],
   autoExpandDepth: number,
-  activeId: string | null
+  activeId: string | null,
+  storageKey = LS_KEY,
+  forgetMissing?: (id: string) => boolean
 ): UseCollapsedNodesResult {
-  const [mode, setMode] = useState<CollapsedMode>(() => loadMode(autoExpandDepth));
+  const [mode, setMode] = useState<CollapsedMode>(() => loadMode(autoExpandDepth, storageKey));
+
+  // The editor can reuse a former ID after identical headings are added and removed.
+  // Drop stale explicit choices once we have a valid outline for their depth.
+  useEffect(() => {
+    if (!forgetMissing || typeof mode === 'string' || !mode.size) return;
+    const present = new Set(items.map(item => item.id));
+    const next = new Set([...mode].filter(id => present.has(id) || !forgetMissing(id)));
+    if (next.size === mode.size) return;
+    setMode(next);
+    saveMode(JSON.stringify([...next]), autoExpandDepth, storageKey);
+  }, [items, mode, forgetMissing, autoExpandDepth, storageKey]);
 
   // 基础折叠集 = 用户/配置的折叠意愿（持久层）。
   // items 引用仅在标题签名变化时更新（useToc 签名短路），memo 不会空转。
@@ -120,7 +133,7 @@ export function useCollapsedNodes(
       if (isCollapsed) next.delete(id);
       else next.add(id);
       setMode(next);
-      saveMode(JSON.stringify([...next]), autoExpandDepth);
+      saveMode(JSON.stringify([...next]), autoExpandDepth, storageKey);
       // 手动收起 overlay 链上的项：从 overlay 移除，否则减除会立刻抵消本次折叠。
       if (!isCollapsed && overlay.has(id)) {
         const o = new Set(overlay);
@@ -128,15 +141,15 @@ export function useCollapsedNodes(
         setOverlay(o);
       }
     },
-    [collapsedIds, baseCollapsedIds, overlay, autoExpandDepth]
+    [collapsedIds, baseCollapsedIds, overlay, autoExpandDepth, storageKey]
   );
 
   const setAllNodes = useCallback((collapse: boolean) => {
     setMode(collapse ? 'all' : new Set());
-    saveMode(collapse ? ALL_SENTINEL : '[]', autoExpandDepth);
+    saveMode(collapse ? ALL_SENTINEL : '[]', autoExpandDepth, storageKey);
     // 「全部收起」连 active 链一起收（所见即所点）；下次 activeId 变化手风琴自动恢复。
     if (collapse) setOverlay(new Set());
-  }, [autoExpandDepth]);
+  }, [autoExpandDepth, storageKey]);
 
   return { collapsedIds, isAuto: mode === 'auto', toggleNode, setAllNodes };
 }

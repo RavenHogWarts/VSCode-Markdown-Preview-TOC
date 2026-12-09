@@ -2,7 +2,7 @@
 
 # Markdown Preview TOC
 
-在 VSCode **原生** Markdown 预览页面内注入一个 **左侧 / 右侧** TOC 边栏（GitBook / VuePress 风格）：点击标题滚动到对应位置、滚动时高亮当前标题、支持子树折叠与三种视觉风格。
+编辑 Markdown 时，从活动栏打开 **Markdown TOC** 即可按标题导航。在 VS Code 原生预览中，目录显示在正文左侧或右侧。两种入口共用三种视觉风格。
 
 ![icon](media/icon.png)
 
@@ -14,6 +14,20 @@
 </div>
 
 ---
+
+## 编辑时使用目录
+
+1. 打开 Markdown 文件，点击活动栏的 **Markdown TOC** 图标。也可以从命令面板运行 `View: Open View...`，选择 `Markdown TOC`。
+2. 点击标题，在当前分栏跳到该章节。标题增删或改名后，目录会随编辑更新。默认显示二至六级标题；需要一级标题时，将 `markdownToc.minDepth` 设为 `1`。
+3. 点击目录视图或原生预览**标题栏**的 **Markdown TOC: Cycle Style**，在缩进、药丸与星轨之间切换。两处同步生效，重启后沿用所选样式。
+4. 点击 **Headings** 行的放大镜，输入标题中的连续文字即可筛选。匹配忽略英文大小写和输入首尾的空白，保留中间空格。命中标题会连同上级路径一起显示，按 `Esc` 退出搜索。
+
+| 编辑模式 | 目录行为 |
+| --- | --- |
+| Text Editor（源码，VS Code 1.85+） | 点击后光标定位到标题行。移动光标或滚动正文时，目录高亮对应章节。 |
+| Markdown Editor（内置富文本，原地跳转按 VS Code 1.149 验收） | 点击后在当前富文本标签页选中标题，目录高亮最近一次跳转的位置。手动滚动富文本时，目录保留该高亮。 |
+
+想恢复 VS Code 自带的 **Outline / 大纲**，同样运行 `View: Open View...` 并选择 `Outline`。编辑目录的宽度和所在侧栏可通过 VS Code 自身的拖动操作调整。
 
 ## ✨ 功能
 
@@ -30,7 +44,7 @@
 - **主题适配**：全部使用 `--vscode-*` 主题变量，明亮 / 暗黑 / 高对比度下颜色正确。
 - **目录宽度与换行**：拖动目录靠正文的一侧即可调宽，也可聚焦分隔线后按左右方向键。宽度跨刷新记忆，修改 `markdownToc.sidebarWidth` 后使用新配置。长标题自动换行。
 - **响应式**：窄屏（≤720px）自动浮动抽屉化，不挤压正文。
-- **零侵入**：不改你的 `.md` 源文件；TOC 完全在预览 DOM 内生成。
+- **零侵入**：不改你的 `.md` 源文件；编辑目录读取文档标题，预览目录读取页面标题。
 - **大文档无压力**：TOC 生成是 O(n) 扫描，正文滚动时按动画帧合并标题位置测量。
 
 ### 布局示意
@@ -77,7 +91,7 @@
 | `pill`      | 药丸式：active 项整行高亮为圆角条。                                      |
 | `starlight` | 星轨式：左侧竖线 + 圆点，随阅读进度逐段点亮（仿 Starlight / Fumadocs）。 |
 
-风格可通过边栏顶部工具栏即时切换，选择会持久化到 localStorage（覆盖 `markdownToc.style` 配置项）。
+样式按钮位于视图标题栏和预览标签页标题栏。两处都更新 `markdownToc.style`。工作区已配置该项时写入工作区，否则写入用户设置。
 
 ---
 
@@ -127,7 +141,7 @@
 | `markdownToc.maxDepth`          | number  | `6`          | 1–6                               | 最大层级                                  |
 | `markdownToc.highlightOnScroll` | boolean | `true`       | —                                 | 滚动时高亮对应标题                        |
 | `markdownToc.autoExpandDepth`   | number  | `3`          | 0–6                               | 自动展开到第 N 层（0=只见顶层，6=全展开） |
-| `markdownToc.style`             | string  | `"indented"` | `indented` / `pill` / `starlight` | 视觉风格（工具栏切换会覆盖此项）          |
+| `markdownToc.style`             | string  | `"indented"` | `indented` / `pill` / `starlight` | 编辑和预览共用的视觉风格          |
 
 **关于 `autoExpandDepth`（相对深度）**：相对深度 = `level - min(全部标题 level) + 1`，取全局最小层级而非第一个标题的层级——这样当文档首个标题比后文更深（例如以 h3 开篇）时，相对深度依然正确。
 

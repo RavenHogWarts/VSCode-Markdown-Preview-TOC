@@ -14,10 +14,11 @@
 //   （autoExpandDepth 在此激活）+ active 祖先链手风琴跟随，显隐由 TocList 纯函数推导；
 //   工具栏「全部展开/收起」从 M1 的哨兵 no-op 接上真实现。
 
-import { useCallback, useLayoutEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal, flushSync } from 'react-dom';
 
+import { readConfig } from './lib/config';
 import { trackBodyPosition } from './lib/scrollPosition';
 import { useConfig } from './hooks/useConfig';
 import { useMediaQuery } from './hooks/useMediaQuery';
@@ -25,7 +26,7 @@ import { useOverrideState, type OverrideCodec } from './hooks/useOverrideState';
 import { useCollapsedNodes } from './hooks/useCollapsedNodes';
 import { useToc } from './hooks/useToc';
 import { useSearch } from './hooks/useSearch';
-import { STYLE_NAMES, type StyleName } from './types';
+import { normalizeStyle, STYLE_NAMES } from './types';
 import { ResizeHandle } from './components/ResizeHandle';
 import { Header } from './components/Header';
 import { Toolbar } from './components/Toolbar';
@@ -59,10 +60,14 @@ const COLLAPSED_CODEC: OverrideCodec<boolean> = {
   parse: (raw) => (raw === '1' ? true : raw === '0' ? false : null),
   serialize: (v) => (v ? '1' : '0'),
 };
-const STYLE_CODEC: OverrideCodec<StyleName> = {
-  parse: (raw) => (STYLE_NAMES.includes(raw as StyleName) ? (raw as StyleName) : null),
-  serialize: (v) => v,
-};
+// Native previews may replace the rendered Markdown without reloading scripts.
+function observePreviewContent(notify: () => void) {
+  window.addEventListener('vscode.markdown.updateContent', notify);
+  return () => window.removeEventListener('vscode.markdown.updateContent', notify);
+}
+function readStyle() {
+  return normalizeStyle(readConfig().style);
+}
 
 function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLElement }) {
   const cfg = useConfig();
@@ -94,12 +99,7 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
     cfg.defaultCollapsed,
     COLLAPSED_CODEC
   );
-  // 风格（M3）：base 来自 meta 配置，但 settings.json 可写任意字符串，先校验兜底。
-  const [style, setStyle] = useOverrideState<StyleName>(
-    'style',
-    STYLE_NAMES.includes(cfg.style) ? cfg.style : 'indented',
-    STYLE_CODEC
-  );
+  const style = useSyncExternalStore(observePreviewContent, readStyle);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const collapsed = narrow ? !drawerOpen : wideCollapsed;
@@ -165,11 +165,6 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [beginReadingScroll]);
 
-  // 风格循环切换（02 §3.2：单按钮循环省横向空间，4 按钮在窄 sidebar 挤不下）。
-  const cycleStyle = () => {
-    setStyle(STYLE_NAMES[(STYLE_NAMES.indexOf(style) + 1) % STYLE_NAMES.length]);
-  };
-
   return (
     <>
       {cfg.enabled && !collapsed && (
@@ -179,12 +174,10 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
         <Toolbar
           position={position}
           collapsed={collapsed}
-          styleName={style}
           onPosition={changePosition}
           onToggleCollapsed={toggleCollapsed}
           onSetAllNodes={setAllNodes}
           onBackToTop={backToTop}
-          onCycleStyle={cycleStyle}
           onOpenSearch={search.openSearch}
         />
       </Header>

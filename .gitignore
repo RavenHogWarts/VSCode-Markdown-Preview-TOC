@@ -6,7 +6,10 @@ dist/
 media-build/
 media/toc.js
 media/toc.js.map
+media/editor.js
+media/editor.js.map
 out/
+docs/
 
 # 打包产物
 *.vsix

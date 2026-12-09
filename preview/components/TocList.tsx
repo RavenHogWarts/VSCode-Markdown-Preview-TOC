@@ -27,6 +27,7 @@ interface TocListProps {
   styleName: StyleName;
   minDepth: number;
   enabled: boolean;
+  filtering?: boolean;
   collapsedIds: ReadonlySet<string>;
   /** autoExpandDepth=0 且用户未操作过时，在列表尾部提示如何展开（03 §6.3）。 */
   showCollapseHint: boolean;
@@ -42,6 +43,7 @@ export function TocList({
   styleName,
   minDepth,
   enabled,
+  filtering = false,
   collapsedIds,
   showCollapseHint,
   onJump,
@@ -118,7 +120,7 @@ export function TocList({
   if (items.length === 0) {
     return (
       <nav id="mdtoc-list" ref={navRef} className="mdtoc-empty" aria-labelledby="mdtoc-title-text">
-        暂无可跳转的标题
+        {filtering ? 'No matching headings' : '暂无可跳转的标题'}
       </nav>
     );
   }
@@ -148,7 +150,7 @@ export function TocList({
             minDepth={minDepth}
             collapsed={it.hasChildren && collapsedIds.has(it.id)}
             onJump={onJump}
-            onToggle={onToggleNode}
+            onToggle={filtering ? undefined : onToggleNode}
           />
         )
       )}

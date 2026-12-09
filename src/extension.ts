@@ -18,20 +18,11 @@
 import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
 
-/** 与 preview/toc.ts 的 MdtocConfig 保持一致。 */
-interface MdtocConfig {
-  enabled: boolean;
-  width: number;
-  position: 'left' | 'right';
-  defaultCollapsed: boolean;
-  minDepth: number;
-  maxDepth: number;
-  highlightOnScroll: boolean;
-  autoExpandDepth: number;
-  style: 'indented' | 'pill' | 'starlight';
-}
+import { registerEditorToc } from './editorToc';
+import { readConfig } from './config';
 
 export function activate(context: vscode.ExtensionContext) {
+  registerEditorToc(context);
   // 配置变化时刷新预览（meta 在渲染期写入，必须刷新才能再生效）。
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
@@ -78,18 +69,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 /** 读取用户配置并序列化为 <meta>，供预览脚本 readConfig() 解析。 */
 function injectConfigMeta(previewId: string): string {
-  const cfg = vscode.workspace.getConfiguration('markdownToc');
-  const data: MdtocConfig = {
-    enabled:           cfg.get('enabled', true),
-    width:             cfg.get('sidebarWidth', 260),
-    position:          cfg.get('sidebarPosition', 'left'),
-    defaultCollapsed:  cfg.get('defaultCollapsed', false),
-    minDepth:          cfg.get('minDepth', 2),
-    maxDepth:          cfg.get('maxDepth', 6),
-    highlightOnScroll: cfg.get('highlightOnScroll', true),
-    autoExpandDepth:   cfg.get('autoExpandDepth', 3),
-    style:             cfg.get('style', 'indented'),
-  };
+  const data = readConfig();
   return `<meta id="mdtoc-config" data-preview-id="${previewId}" data-config="${escapeAttr(JSON.stringify(data))}">`;
 }
 
