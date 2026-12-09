@@ -5,11 +5,11 @@
 // 为什么用 SVG 而非 per-item CSS 竖线：拐弯必须知道相邻两项的缩进差，CSS 伪元素
 // 无法跨项连续作画；Fumadocs 同样是测量后生成 path。
 //
-// 测量时机：useLayoutEffect（paint 前），依赖 items/collapsedIds/visibleIds 变化重算；
+// 测量时机：父 nav 挂载后，依赖 items/collapsedIds/visibleIds 变化重算；
 // 另挂 ResizeObserver 兜底字体加载/宽度变化引起的行高变动。
 // 坐标系：相对 #mdtoc-list（nav 需 position:relative，见 toc.css §3）。
 
-import { useLayoutEffect, useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import type { TocItem } from '../types';
 
 interface StarlightRailProps {
@@ -58,7 +58,7 @@ export function StarlightRail({ navRef, items, collapsedIds, visibleIds, activeI
   // ResizeObserver 触发的重测信号（行高/宽度变化时几何过期）。
   const [resizeTick, setResizeTick] = useState(0);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const nav = navRef.current;
     if (!nav) return;
     const els = Array.from(nav.querySelectorAll<HTMLElement>('.mdtoc-item'));
@@ -105,11 +105,11 @@ export function StarlightRail({ navRef, items, collapsedIds, visibleIds, activeI
       dot: activeSegs.length > 0
         ? { x: activeSegs[activeSegs.length - 1].x, y: activeSegs[activeSegs.length - 1].bottom }
         : null,
-      height: nav.scrollHeight,
+      height: segs[segs.length - 1].bottom,
     });
   }, [navRef, items, collapsedIds, visibleIds, activeId, resizeTick]);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const nav = navRef.current;
     if (!nav || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => setResizeTick((t) => t + 1));

@@ -36,7 +36,7 @@ const SEARCH_DEBOUNCE = 120;
 // 正文变更（编辑同步）后重采集的防抖：编辑期 DOM 变更密集，比输入防抖略长。
 const MUTATION_DEBOUNCE = 150;
 
-export function useSearch(): UseSearchResult {
+export function useSearch(beginReadingScroll: () => void): UseSearchResult {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [matchCount, setMatchCount] = useState(0);
@@ -73,6 +73,7 @@ export function useSearch(): UseSearchResult {
       paintActive(null);
       return;
     }
+    if (opts.scroll) beginReadingScroll();
     paintHits(ranges); // 先注册 hit 层，active 层后注册绘制在上层
     setActiveIndex((prev) => {
       const idx = opts.keepIndex && prev >= 0 && prev < ranges.length ? prev : 0;
@@ -80,7 +81,7 @@ export function useSearch(): UseSearchResult {
       paintActive(ranges[idx]);
       return idx;
     });
-  }, []);
+  }, [beginReadingScroll]);
 
   // ---- 快捷键：Ctrl/Cmd+F 唤起 ----
   // 为什么必须 capture + stopImmediatePropagation：
@@ -151,6 +152,7 @@ export function useSearch(): UseSearchResult {
     (delta: 1 | -1) => {
       const ranges = rangesRef.current;
       if (ranges.length === 0) return;
+      beginReadingScroll();
       setActiveIndex((prev) => {
         const idx = (prev + delta + ranges.length) % ranges.length;
         paintActive(ranges[idx]);
@@ -158,7 +160,7 @@ export function useSearch(): UseSearchResult {
         return idx;
       });
     },
-    []
+    [beginReadingScroll]
   );
   const next = useCallback(() => goTo(1), [goTo]);
   const prev = useCallback(() => goTo(-1), [goTo]);

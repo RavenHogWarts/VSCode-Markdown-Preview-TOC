@@ -14,10 +14,34 @@
 /* ========== 0. 正文让出空间（默认：左侧） ========== */
 /* 原生正文容器：VSCode 用 .markdown-body 或 body 直接含内容，两种都覆盖。
    margin 引用 body 上的 --mdtoc-width（兄弟元素无法跨 sidebar 取变量）。 */
+body {
+  --mdtoc-width: min(var(--mdtoc-drag-width, var(--mdtoc-preferred-width, 260px)), var(--mdtoc-max-width, 480px));
+}
+
+.mdtoc-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 6px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+body.mdtoc-right .mdtoc-resizer { left: 0; right: auto; }
+.mdtoc-resizer:is(:hover, :focus-visible), body.mdtoc-resizing .mdtoc-resizer {
+  background: var(--vscode-focusBorder, #3794ff);
+}
+body.mdtoc-resizing { user-select: none; cursor: col-resize; }
 .markdown-body,
 body > :not(#mdtoc-sidebar):not(style):not(script):not(meta):not(link) {
   margin-left: var(--mdtoc-width);
   margin-right: 0;
+}
+
+/* 原生恢复滚动前即使用最终正文宽度。仅用户切换布局时播放过渡。 */
+body.mdtoc-layout-interactive:not(.mdtoc-resizing) .markdown-body,
+body.mdtoc-layout-interactive:not(.mdtoc-resizing) > :not(#mdtoc-sidebar):not(style):not(script):not(meta):not(link) {
   transition: margin-left 0.2s ease, margin-right 0.2s ease;
 }
 
@@ -180,6 +204,7 @@ body.mdtoc-right #mdtoc-sidebar {
 #mdtoc-list {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   overflow-x: hidden;
   padding: 6px 0;
   /* starlight 轨道线 SVG（.mdtoc-rail）以本容器为定位基准。 */
@@ -187,14 +212,13 @@ body.mdtoc-right #mdtoc-sidebar {
 }
 
 .mdtoc-item {
-  display: block;
+  display: flex;
+  align-items: baseline;
   padding: 6px 12px;
   color: var(--vscode-foreground, #cccccc);
   text-decoration: none;
   cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
   border-left: 2px solid transparent;
   transition: background 0.12s ease, color 0.12s ease;
 }
@@ -222,7 +246,8 @@ body.mdtoc-right #mdtoc-sidebar {
 .mdtoc-item.level-6 { font-size: 0.85em; opacity: 0.74; }
 
 .mdtoc-text {
-  display: inline;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ---- 3.1 子树折叠（v2-M2，dev/260804/03） ---- */
@@ -483,24 +508,13 @@ body.mdtoc-right #mdtoc-fab {
     margin-right: 0 !important;
   }
 
-  /* TOC 变窄 + 投影浮起 */
+  /* 浮动目录保留可调宽度，加投影与正文区分。 */
   #mdtoc-sidebar {
-    width: 240px;
     box-shadow: 4px 0 12px rgba(0, 0, 0, 0.3);
   }
   body.mdtoc-right #mdtoc-sidebar {
     box-shadow: -4px 0 12px rgba(0, 0, 0, 0.3);
   }
-
-  /* 窄屏默认折叠，避免遮挡正文（由 toc.ts 检测 matchMedia 加 class） */
-  body.mdtoc-narrow #mdtoc-sidebar {
-    transform: translateX(-100%);
-  }
-  body.mdtoc-right.mdtoc-narrow #mdtoc-sidebar {
-    transform: translateX(100%);
-  }
-  /* 窄屏折叠时 FAB 显示（沿用 .mdtoc-collapsed 的 FAB 规则会与用户主动折叠混淆，
-     故窄屏走独立 .mdtoc-narrow，FAB 显示也由 toc.ts 显式管控） */
 }
 
 /* 宽屏：限制正文最大宽度，避免单行过长难读 */
@@ -537,7 +551,7 @@ body.mdtoc-right #mdtoc-fab {
   z-index: 60;                       /* 高于 sidebar(50)/FAB(51)，搜索时可能在侧栏之上 */
 }
 /* TOC 靠右且未折叠时，让开侧栏宽度 */
-body.mdtoc-right:not(.mdtoc-collapsed) #mdtoc-searchbar {
+body.mdtoc-right:not(.mdtoc-narrow):not(.mdtoc-collapsed) #mdtoc-searchbar {
   right: calc(var(--mdtoc-width) + 16px);
 }
 .mdtoc-searchbar-inner {
@@ -605,4 +619,15 @@ body.mdtoc-disabled .markdown-body,
 body.mdtoc-disabled > :not(#mdtoc-sidebar):not(style):not(script):not(meta):not(link) {
   margin-left: 0 !important;
   margin-right: 0 !important;
+}
+
+/* In an activity-bar view the workbench owns the sidebar's width and position. */
+body.mdtoc-editor #mdtoc-sidebar {
+  width: 100%;
+  box-shadow: none;
+  border: 0;
+}
+body.mdtoc-editor #mdtoc-header .mdtoc-searchbar-input {
+  flex: 1;
+  min-width: 0;
 }

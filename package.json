@@ -1,8 +1,8 @@
 {
   "name": "markdown-preview-toc",
   "displayName": "Markdown Preview TOC",
-  "description": "在原生 Markdown 预览页面内注入左侧目录边栏，支持点击跳转与滚动高亮。",
-  "version": "1.2.0",
+  "description": "在 Markdown 源码、富文本编辑器和原生预览中显示可跳转的三种样式目录。",
+  "version": "1.2.1",
   "publisher": "RavenHogwarts",
   "license": "GPL-3.0-or-later",
   "repository": {
@@ -32,6 +32,27 @@
   "icon": "media/icon.png",
   "activationEvents": [],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "markdown-toc", "title": "Markdown TOC", "icon": "media/activity-toc.svg" }
+      ]
+    },
+    "views": {
+      "markdown-toc": [
+        { "id": "markdownToc.editor", "name": "Markdown TOC", "type": "webview", "icon": "media/activity-toc.svg" }
+      ]
+    },
+    "commands": [
+      { "command": "markdownToc.cycleStyle", "title": "Markdown TOC: Cycle Style", "icon": "$(symbol-color)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "markdownToc.cycleStyle", "when": "view == markdownToc.editor", "group": "navigation" }
+      ],
+      "editor/title": [
+        { "command": "markdownToc.cycleStyle", "when": "activeWebviewPanelId == 'markdown.preview' || activeCustomEditorId == 'vscode.markdown.preview.editor'", "group": "navigation" }
+      ]
+    },
     "markdown.previewStyles": [
       "./media/toc.css"
     ],
@@ -111,7 +132,7 @@
             "星标（连续可见区竖线+圆点，仿 Starlight）"
           ],
           "default": "indented",
-          "markdownDescription": "TOC 视觉风格。工具栏可即时切换并记忆（覆盖此项）。"
+          "markdownDescription": "TOC 视觉风格。编辑目录与预览工具栏共用此设置。"
         }
       }
     }
@@ -120,13 +141,14 @@
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "build:prod": "cross-env NODE_ENV=production node esbuild.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.ext.json --noEmit && tsc -p tsconfig.preview.json --noEmit",
     "test": "node test.mjs",
+    "test:editor": "node test/run-editor-host.mjs",
     "vscode:prepublish": "pnpm run build:prod",
     "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist"
   },
   "scriptsInfo": {
-    "build": "构建扩展宿主 + 预览脚本两个 bundle（详见 dev/260803/07）",
+    "build": "构建扩展宿主、预览与编辑目录脚本",
     "watch": "监听变更增量构建",
     "typecheck": "TypeScript 类型检查（不产出）",
     "test": "自动发现并运行 test/*.test.ts（test.mjs：esbuild 编译 → node --test，新增测试零配置）",
@@ -141,6 +163,7 @@
     "cross-env": "^7.0.3",
     "esbuild": "^0.21.0",
     "lucide-react": "^1.28.0",
+    "playwright-core": "1.62.1",
     "typescript": "^5.4.0"
   },
   "dependencies": {

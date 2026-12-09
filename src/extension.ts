@@ -16,21 +16,13 @@
 //   - 也不要覆盖 md.renderer.render：共享同一 md 实例的第三方若调 md.renderInline
 //     （其内部同样经 renderer.render），会被误注入 meta。
 import * as vscode from 'vscode';
+import { randomUUID } from 'node:crypto';
 
-/** 与 preview/toc.ts 的 MdtocConfig 保持一致。 */
-interface MdtocConfig {
-  enabled: boolean;
-  width: number;
-  position: 'left' | 'right';
-  defaultCollapsed: boolean;
-  minDepth: number;
-  maxDepth: number;
-  highlightOnScroll: boolean;
-  autoExpandDepth: number;
-  style: 'indented' | 'pill' | 'starlight';
-}
+import { registerEditorToc } from './editorToc';
+import { readConfig } from './config';
 
 export function activate(context: vscode.ExtensionContext) {
+  registerEditorToc(context);
   // 配置变化时刷新预览（meta 在渲染期写入，必须刷新才能再生效）。
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
@@ -42,6 +34,9 @@ export function activate(context: vscode.ExtensionContext) {
 
   return {
     extendMarkdownIt(md: any) {
+      // 原生预览对同一实例的整页刷新和增量渲染复用 resourceProvider。
+      // 在 render 阶段标识实例，避免同一文件的多个预览共用 TokenCache 中的标识。
+      const previewIds = new WeakMap<object, string>();
       // parse 阶段：往 token 流最前面塞一个占位 token（与配置值无关，被缓存也无所谓）。
       // 'normalize' 是 core 链首条规则，before 它即最早执行；block 解析后续 push，
       // 本 token 恒居首位。md.renderInline 也走 core 链（inlineMode=true），
@@ -56,27 +51,26 @@ export function activate(context: vscode.ExtensionContext) {
         state.tokens.unshift(token);
       });
       // render 期：现生成 meta（render 不经 TokenCache），改配置 → preview 刷新即生效。
-      md.renderer.rules.mdtoc_config = () => injectConfigMeta();
+      md.renderer.rules.mdtoc_config = (_tokens: unknown, _index: number, _options: unknown,
+        env?: { resourceProvider?: unknown }) => {
+        const provider = env?.resourceProvider;
+        if (!provider || typeof provider !== 'object') return injectConfigMeta(randomUUID());
+        let id = previewIds.get(provider);
+        if (!id) {
+          id = randomUUID();
+          previewIds.set(provider, id);
+        }
+        return injectConfigMeta(id);
+      };
       return md;
     },
   };
 }
 
 /** 读取用户配置并序列化为 <meta>，供预览脚本 readConfig() 解析。 */
-function injectConfigMeta(): string {
-  const cfg = vscode.workspace.getConfiguration('markdownToc');
-  const data: MdtocConfig = {
-    enabled:           cfg.get('enabled', true),
-    width:             cfg.get('sidebarWidth', 260),
-    position:          cfg.get('sidebarPosition', 'left'),
-    defaultCollapsed:  cfg.get('defaultCollapsed', false),
-    minDepth:          cfg.get('minDepth', 2),
-    maxDepth:          cfg.get('maxDepth', 6),
-    highlightOnScroll: cfg.get('highlightOnScroll', true),
-    autoExpandDepth:   cfg.get('autoExpandDepth', 3),
-    style:             cfg.get('style', 'indented'),
-  };
-  return `<meta id="mdtoc-config" data-config="${escapeAttr(JSON.stringify(data))}">`;
+function injectConfigMeta(previewId: string): string {
+  const data = readConfig();
+  return `<meta id="mdtoc-config" data-preview-id="${previewId}" data-config="${escapeAttr(JSON.stringify(data))}">`;
 }
 
 /** 转义 HTML 属性值（用于 data-config="..."）。 */

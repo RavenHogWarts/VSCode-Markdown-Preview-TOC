@@ -14,17 +14,20 @@
 //   （autoExpandDepth 在此激活）+ active 祖先链手风琴跟随，显隐由 TocList 纯函数推导；
 //   工具栏「全部展开/收起」从 M1 的哨兵 no-op 接上真实现。
 
-import { useCallback, useLayoutEffect } from 'react';
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 
+import { readConfig } from './lib/config';
+import { trackBodyPosition } from './lib/scrollPosition';
 import { useConfig } from './hooks/useConfig';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useOverrideState, type OverrideCodec } from './hooks/useOverrideState';
 import { useCollapsedNodes } from './hooks/useCollapsedNodes';
 import { useToc } from './hooks/useToc';
 import { useSearch } from './hooks/useSearch';
-import { STYLE_NAMES, type StyleName } from './types';
+import { normalizeStyle, STYLE_NAMES } from './types';
+import { ResizeHandle } from './components/ResizeHandle';
 import { Header } from './components/Header';
 import { Toolbar } from './components/Toolbar';
 import { TocList } from './components/TocList';
@@ -42,6 +45,13 @@ const COMPACT_WIDTH = 220;
 
 // codec 必须模块级（引用稳定），见 useOverrideState 头注释。
 // 键名/取值约定见 dev/260804/01 §3.1。
+const WIDTH_CODEC: OverrideCodec<number> = {
+  parse: raw => {
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 180 && value <= 480 ? value : null;
+  },
+  serialize: String,
+};
 const POSITION_CODEC: OverrideCodec<'left' | 'right'> = {
   parse: (raw) => (raw === 'left' || raw === 'right' ? raw : null),
   serialize: (v) => v,
@@ -50,19 +60,23 @@ const COLLAPSED_CODEC: OverrideCodec<boolean> = {
   parse: (raw) => (raw === '1' ? true : raw === '0' ? false : null),
   serialize: (v) => (v ? '1' : '0'),
 };
-const STYLE_CODEC: OverrideCodec<StyleName> = {
-  parse: (raw) => (STYLE_NAMES.includes(raw as StyleName) ? (raw as StyleName) : null),
-  serialize: (v) => v,
-};
+// Native previews may replace the rendered Markdown without reloading scripts.
+function observePreviewContent(notify: () => void) {
+  window.addEventListener('vscode.markdown.updateContent', notify);
+  return () => window.removeEventListener('vscode.markdown.updateContent', notify);
+}
+function readStyle() {
+  return normalizeStyle(readConfig().style);
+}
 
 function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLElement }) {
   const cfg = useConfig();
   const narrow = useMediaQuery(NARROW_QUERY);
-  const { items, activeId, visibleIds, jump } = useToc(cfg);
+  const { items, activeId, visibleIds, pendingFollow, beginReadingScroll, jump } = useToc(cfg);
 
   // 页内搜索（v2-M4）：原生预览无 find-in-page，Ctrl/Cmd+F 唤起自实现搜索栏。
   // 与 TOC 功能正交（markdownToc.enabled=false 时也可用），高亮走 CSS Custom Highlight。
-  const search = useSearch();
+  const search = useSearch(beginReadingScroll);
 
   // 子树折叠（M2）：折叠集三态管理 + autoExpandDepth 激活 + 手风琴跟随——
   // activeId 的祖先链作为会话 overlay 从折叠集减除：全部折叠时滚动正文，
@@ -80,26 +94,23 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
     cfg.position,
     POSITION_CODEC
   );
-  const [collapsed, setCollapsed] = useOverrideState<boolean>(
+  const [wideCollapsed, setWideCollapsed] = useOverrideState<boolean>(
     'collapsed',
     cfg.defaultCollapsed,
     COLLAPSED_CODEC
   );
-  // 风格（M3）：base 来自 meta 配置，但 settings.json 可写任意字符串，先校验兜底。
-  const [style, setStyle] = useOverrideState<StyleName>(
-    'style',
-    STYLE_NAMES.includes(cfg.style) ? cfg.style : 'indented',
-    STYLE_CODEC
-  );
+  const style = useSyncExternalStore(observePreviewContent, readStyle);
 
-  // 配置/状态驱动的 body 副作用。正文让位靠 media/toc.css 读 body 上的
-  // --mdtoc-width 与 mdtoc-right/mdtoc-collapsed class。
-  // 用 useLayoutEffect：在 paint 前同步应用，避免「侧栏先渲染、正文后让位」的一帧闪烁。
-  // 拆成三个 effect：width 只由 cfg 决定；position/collapsed 由 resolved state 决定——
-  // 不能再让 cfg 直写这两个 class，否则与即时层双写打架（dev/260804/06 §9 风险 1）。
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const collapsed = narrow ? !drawerOpen : wideCollapsed;
   useLayoutEffect(() => {
-    document.body.style.setProperty('--mdtoc-width', cfg.width + 'px');
-  }, [cfg]);
+    if (!narrow) setDrawerOpen(false);
+  }, [narrow]);
+  const baseWidth = Number.isFinite(cfg.width) ? Math.max(180, Math.min(480, cfg.width)) : 260;
+  const [width, setWidth] = useOverrideState('width', baseWidth, WIDTH_CODEC);
+  useLayoutEffect(() => {
+    document.body.style.setProperty('--mdtoc-preferred-width', width + 'px');
+  }, [width]);
   useLayoutEffect(() => {
     document.body.classList.toggle('mdtoc-right', position === 'right');
   }, [position]);
@@ -137,36 +148,43 @@ function App({ fabHost, searchHost }: { fabHost: HTMLElement; searchHost: HTMLEl
   }, []);
 
   // 折叠交互：标题/工具栏切换（经 setCollapsed 持久化）；FAB 展开。
-  const toggleCollapsed = () => setCollapsed(!collapsed);
-  const expand = () => setCollapsed(false);
+  const changeCollapsed = (next: boolean) => {
+    document.body.classList.add('mdtoc-layout-interactive');
+    if (narrow) setDrawerOpen(!next);
+    else setWideCollapsed(next);
+  };
+  const changePosition = (next: 'left' | 'right') => {
+    document.body.classList.add('mdtoc-layout-interactive');
+    setPosition(next);
+  };
+  const toggleCollapsed = () => changeCollapsed(!collapsed);
+  const expand = () => changeCollapsed(false);
 
   const backToTop = useCallback(() => {
+    beginReadingScroll();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
-
-  // 风格循环切换（02 §3.2：单按钮循环省横向空间，4 按钮在窄 sidebar 挤不下）。
-  const cycleStyle = () => {
-    setStyle(STYLE_NAMES[(STYLE_NAMES.indexOf(style) + 1) % STYLE_NAMES.length]);
-  };
+  }, [beginReadingScroll]);
 
   return (
     <>
+      {cfg.enabled && !collapsed && (
+        <ResizeHandle key={position} position={position} width={width} onCommit={setWidth} />
+      )}
       <Header onToggle={toggleCollapsed}>
         <Toolbar
           position={position}
           collapsed={collapsed}
-          styleName={style}
-          onPosition={setPosition}
+          onPosition={changePosition}
           onToggleCollapsed={toggleCollapsed}
           onSetAllNodes={setAllNodes}
           onBackToTop={backToTop}
-          onCycleStyle={cycleStyle}
           onOpenSearch={search.openSearch}
         />
       </Header>
       <TocList
         items={items}
         activeId={activeId}
+        pendingFollow={pendingFollow}
         visibleIds={visibleIds}
         styleName={style}
         minDepth={cfg.minDepth}
@@ -226,18 +244,32 @@ function mount() {
   document.body.appendChild(searchbar);
 
   const root = createRoot(sidebar);
-  root.render(<App fabHost={fab} searchHost={searchbar} />);
+  // 原生预览会按正文高度恢复滚动比例。先同步确定边栏宽度和折叠状态。
+  flushSync(() => root.render(<App fabHost={fab} searchHost={searchbar} />));
 
+  const stopTracking = document.body.classList.contains('mdtoc-disabled') ? undefined : trackBodyPosition();
   w.__mdtoc_cleanup__ = () => {
+    stopTracking?.();
     try {
       root.unmount(); // React 卸载 → 各 hook 的 useEffect cleanup 断开 observer/监听
     } catch {
       /* 已卸载则忽略 */
     }
+    document.body.classList.remove('mdtoc-layout-interactive');
     sidebar.remove();
     fab.remove();
     searchbar.remove();
   };
 }
 
-mount();
+// previewScripts 异步加载，可能早于原生脚本插入正文和配置 meta。
+if (document.getElementById('vscode-markdown-preview-data') && !document.querySelector('.markdown-body')) {
+  const content = new MutationObserver(() => {
+    if (!document.querySelector('.markdown-body')) return;
+    content.disconnect();
+    mount();
+  });
+  content.observe(document.body, { childList: true });
+} else {
+  mount();
+}

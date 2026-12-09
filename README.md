@@ -2,7 +2,7 @@
 
 # Markdown Preview TOC
 
-在 VSCode **原生** Markdown 预览页面内注入一个 **左侧 / 右侧** TOC 边栏（GitBook / VuePress 风格）：点击标题滚动到对应位置、滚动时高亮当前标题、支持子树折叠与三种视觉风格。
+编辑 Markdown 时，从活动栏打开 **Markdown TOC** 即可按标题导航。在 VS Code 原生预览中，目录显示在正文左侧或右侧。两种入口共用三种视觉风格。
 
 ![icon](media/icon.png)
 
@@ -15,10 +15,25 @@
 
 ---
 
+## 编辑时使用目录
+
+1. 打开 Markdown 文件，点击活动栏的 **Markdown TOC** 图标。也可以从命令面板运行 `View: Open View...`，选择 `Markdown TOC`。
+2. 点击标题，在当前分栏跳到该章节。标题增删或改名后，目录会随编辑更新。默认显示二至六级标题；需要一级标题时，将 `markdownToc.minDepth` 设为 `1`。
+3. 点击目录视图或原生预览**标题栏**的 **Markdown TOC: Cycle Style**，在缩进、药丸与星轨之间切换。两处同步生效，重启后沿用所选样式。
+4. 点击 **Headings** 行的放大镜，输入标题中的连续文字即可筛选。匹配忽略英文大小写和输入首尾的空白，保留中间空格。命中标题会连同上级路径一起显示，按 `Esc` 退出搜索。
+
+| 编辑模式 | 目录行为 |
+| --- | --- |
+| Text Editor（源码，VS Code 1.85+） | 点击后光标定位到标题行。移动光标或滚动正文时，目录高亮对应章节。 |
+| Markdown Editor（内置富文本，原地跳转按 VS Code 1.149 验收） | 点击后在当前富文本标签页选中标题，目录高亮最近一次跳转的位置。手动滚动富文本时，目录保留该高亮。 |
+
+想恢复 VS Code 自带的 **Outline / 大纲**，同样运行 `View: Open View...` 并选择 `Outline`。编辑目录的宽度和所在侧栏可通过 VS Code 自身的拖动操作调整。
+
 ## ✨ 功能
 
 - **预览内 TOC 边栏**：固定在 Markdown 预览（`Ctrl+Shift+V`）左侧或右侧，与正文并排，不遮挡内容。
 - **点击跳转**：点击 TOC 项，正文平滑滚动到对应标题（跳转期间挂起高亮跟随，避免抖动）。
+- **标签切换**：同一预览实例记住正文和目录各自的滚动位置。浏览其他标签后回来，仍可从原处继续阅读。
 - **滚动高亮**：滚动正文时，TOC 自动高亮当前可见标题（`IntersectionObserver`，视口顶部 30% 带内算「当前」）；高亮项超出 TOC 视区时自动滚入可见。
 - **子树折叠 / 展开**：点击父项折叠其子树；按 `autoExpandDepth` 自动展开到第 N 层；点击位于折叠子树内的项时，其全部祖先自动展开并跟随。
 - **整体折叠 / 浮出 FAB**：点击头部整体收起，折叠后浮出 `☰` 悬浮按钮一键展开。
@@ -27,9 +42,10 @@
 - **页内搜索**：预览内按 `Ctrl/Cmd+F`（或工具栏搜索按钮）唤起搜索栏，全文命中高亮（CSS Custom Highlight，不动正文 DOM），`Enter` / `Shift+Enter` 前后跳转并自动滚动定位，`Esc` 关闭。
 - **三种视觉风格**：`indented`（缩进式，默认）/ `pill`（药丸式）/ `starlight`（星轨式），工具栏即时切换并记忆。
 - **主题适配**：全部使用 `--vscode-*` 主题变量，明亮 / 暗黑 / 高对比度下颜色正确。
+- **目录宽度与换行**：拖动目录靠正文的一侧即可调宽，也可聚焦分隔线后按左右方向键。宽度跨刷新记忆，修改 `markdownToc.sidebarWidth` 后使用新配置。长标题自动换行。
 - **响应式**：窄屏（≤720px）自动浮动抽屉化，不挤压正文。
-- **零侵入**：不改你的 `.md` 源文件；TOC 完全在预览 DOM 内生成。
-- **大文档无压力**：TOC 生成是 O(n) 扫描，`IntersectionObserver` 只观察标题，滚动时不重算。
+- **零侵入**：不改你的 `.md` 源文件；编辑目录读取文档标题，预览目录读取页面标题。
+- **大文档无压力**：TOC 生成是 O(n) 扫描，正文滚动时按动画帧合并标题位置测量。
 
 ### 布局示意
 
@@ -75,7 +91,7 @@
 | `pill`      | 药丸式：active 项整行高亮为圆角条。                                      |
 | `starlight` | 星轨式：左侧竖线 + 圆点，随阅读进度逐段点亮（仿 Starlight / Fumadocs）。 |
 
-风格可通过边栏顶部工具栏即时切换，选择会持久化到 localStorage（覆盖 `markdownToc.style` 配置项）。
+样式按钮位于视图标题栏和预览标签页标题栏。两处都更新 `markdownToc.style`。工作区已配置该项时写入工作区，否则写入用户设置。
 
 ---
 
@@ -125,7 +141,7 @@
 | `markdownToc.maxDepth`          | number  | `6`          | 1–6                               | 最大层级                                  |
 | `markdownToc.highlightOnScroll` | boolean | `true`       | —                                 | 滚动时高亮对应标题                        |
 | `markdownToc.autoExpandDepth`   | number  | `3`          | 0–6                               | 自动展开到第 N 层（0=只见顶层，6=全展开） |
-| `markdownToc.style`             | string  | `"indented"` | `indented` / `pill` / `starlight` | 视觉风格（工具栏切换会覆盖此项）          |
+| `markdownToc.style`             | string  | `"indented"` | `indented` / `pill` / `starlight` | 编辑和预览共用的视觉风格          |
 
 **关于 `autoExpandDepth`（相对深度）**：相对深度 = `level - min(全部标题 level) + 1`，取全局最小层级而非第一个标题的层级——这样当文档首个标题比后文更深（例如以 h3 开篇）时，相对深度依然正确。
 
@@ -165,7 +181,7 @@ CSS 已设 `scroll-margin-top`。若仍有遮挡（如你自定义了固定头�
 不保证，面向桌面版。
 
 **Q：大文档会卡吗？**
-不会。TOC 生成是 O(n) 扫描，`IntersectionObserver` 只观察标题，滚动时不重算。仓库内的 [`sample/sample.md`](./sample/sample.md) 是为此设计的综合验证文档（覆盖深嵌套、跨级、重复标题、特殊字符、大段可滚动正文等）。
+不会。TOC 生成是 O(n) 扫描，正文滚动时按动画帧合并标题位置测量。仓库内的 [`sample/sample.md`](./sample/sample.md) 是为此设计的综合验证文档（覆盖深嵌套、跨级、重复标题、特殊字符、大段可滚动正文等）。
 
 ---
 
@@ -200,6 +216,8 @@ pnpm run build          # 生成 dist/extension.js + media/toc.js
 | `pnpm run typecheck` | TypeScript 类型检查（不产出）                         |
 | `pnpm test`          | 运行 `test/*.test.ts`（esbuild 编译 → `node --test`） |
 | `pnpm run package`   | 打包为 `.vsix`                                        |
+
+浏览器滚动回归使用本机 Chromium 和 VS Code 内置的 Markdown 预览脚本。可用 `CHROMIUM_EXECUTABLE_PATH` 指定浏览器，`VSCODE_MARKDOWN_MEDIA` 指向 VS Code 的 `extensions/markdown-language-features/media` 目录。缺少运行环境时，`pnpm test` 会标记该用例为跳过。
 
 完整设计与实现文档见 [`dev/`](./dev)。
 

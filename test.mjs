@@ -30,5 +30,5 @@ await esbuild.build({
 // 不用「--test out」目录发现 / glob：目录参数在部分 Node 版本上按模块解析直接报错，
 // 显式文件列表在 18/20/22 上行为一致、最稳。
 const outFiles = entryPoints.map((p) => `out/${p.slice('test/'.length).replace(/\.ts$/, '.js')}`);
-const { status } = spawnSync(process.execPath, ['--test', ...outFiles], { stdio: 'inherit' });
+const { status } = spawnSync(process.execPath, ['--test', ...outFiles, 'test/preview-scroll.test.mjs'], { stdio: 'inherit' });
 process.exit(status ?? 1);

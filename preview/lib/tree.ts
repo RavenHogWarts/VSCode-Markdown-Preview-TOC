@@ -8,6 +8,23 @@
 
 import type { TocItem } from '../types';
 
+/** Keep matching headings and their ancestors in source order. Null means no active filter. */
+export function filterHeadings(items: TocItem[], query: string): TocItem[] | null {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return null;
+  const ancestors: TocItem[] = [];
+  const included = new Set<TocItem>();
+  for (const item of items) {
+    while (ancestors.length && ancestors[ancestors.length - 1].level >= item.level) ancestors.pop();
+    if (item.text.toLowerCase().includes(needle)) {
+      for (const parent of ancestors) included.add(parent);
+      included.add(item);
+    }
+    ancestors.push(item);
+  }
+  return items.filter(item => included.has(item));
+}
+
 /**
  * 标记每项的 hasChildren（O(n) 单遍栈，提案 §2.1）。原地修改 items。
  * 跨级父子（h2 直接跟 h4）天然成立：level 递增即为父子。

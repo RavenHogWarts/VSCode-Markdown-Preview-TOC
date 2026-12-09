@@ -1,7 +1,7 @@
 // esbuild.mjs
-// 构建两个 bundle：
+// 构建宿主及两个浏览器入口：
 //   1. 扩展宿主：src/extension.ts -> dist/extension.js (cjs/node, external: vscode)
-//   2. 预览脚本：preview/toc.ts  -> media/toc.js       (iife/browser)
+//   2. 预览脚本：preview/{toc,editor}.tsx -> media/{toc,editor}.js       (iife/browser)
 //
 // 详见 dev/260803/07-project-structure-and-build.md §4。
 import * as esbuild from 'esbuild';
@@ -22,8 +22,8 @@ const targets = [
     minify,
   },
   {
-    entryPoints: ['preview/toc.tsx'],
-    outfile: 'media/toc.js',
+    entryPoints: { toc: 'preview/toc.tsx', editor: 'preview/editor.tsx' },
+    outdir: 'media',
     bundle: true,
     format: 'iife',
     platform: 'browser',

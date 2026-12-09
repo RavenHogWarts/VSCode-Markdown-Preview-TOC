@@ -22,7 +22,7 @@ interface TocItemProps {
   /** 该父项的子树当前是否收起（叶子项恒 false）。 */
   collapsed: boolean;
   onJump: (id: string) => void;
-  onToggle: (id: string) => void;
+  onToggle?: (id: string) => void;
 }
 
 export function TocItem({ item, active, ancestor, inView, minDepth, collapsed, onJump, onToggle }: TocItemProps) {
@@ -46,6 +46,14 @@ export function TocItem({ item, active, ancestor, inView, minDepth, collapsed, o
     <a
       className={className}
       style={itemStyle}
+      role="link"
+      tabIndex={0}
+      onKeyDown={e => {
+        if (e.key === 'Enter' && e.target === e.currentTarget) {
+          e.preventDefault();
+          onJump(item.id);
+        }
+      }}
       data-target={item.id}
       title={item.text}
       // aria-current="location"：补 v1 欠的无障碍（260804/00 §2.3），AT 用户可感知当前位置。
@@ -55,7 +63,7 @@ export function TocItem({ item, active, ancestor, inView, minDepth, collapsed, o
         onJump(item.id);
       }}
     >
-      {item.hasChildren ? (
+      {item.hasChildren && onToggle ? (
         <span
           className="mdtoc-toggle"
           role="button"
