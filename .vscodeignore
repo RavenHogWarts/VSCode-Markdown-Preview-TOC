@@ -8,6 +8,7 @@ preview/**
 test/**
 media-build/**
 out/**
+**/*.vsix
 
 # 图标源文件（只发编译后的 media/icon.png）
 media/icon.svg

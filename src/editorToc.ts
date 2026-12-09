@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { readConfig } from './config';
 import { editorHeadings, sectionAt, visibleSectionIds, type EditorHeading } from './editorHeadings';
 import { STYLE_NAMES, type EditorHighlight, type EditorUpdate } from '../preview/types';
+import { richEditor } from './editorSwitch';
 
-const richEditor = 'vscode.markdown.editor';
 const viewId = 'markdownToc.editor';
 
 function activeTarget() {

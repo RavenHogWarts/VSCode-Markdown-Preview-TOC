@@ -123,6 +123,10 @@
 1. 打开任意 `.md` 文件，按 `Ctrl+Shift+V`（macOS：`Cmd+Shift+V`）打开预览。
 2. 预览左侧自动出现 TOC 边栏。
 
+Markdown 标签页右上角依次显示 **Text Editor**（源码）、**Markdown Preview**（预览）和 **Markdown Editor**（富文本）。点击图标即可在当前编辑器组切换同一文件。侧边动态预览也支持切换；定位原文时焦点可能短暂回到源文件所在组。旧版 VS Code 未提供富文本编辑器时，第三个按钮置灰。
+
+VS Code 1.120 及以上可直接切换带未保存修改的文件。更早版本请先手动保存；有未保存修改时，按钮会保留原编辑页并提示。
+
 > 没看到 TOC？确认是「预览」而非源码编辑器；检查 `markdownToc.enabled` 是否为 `true`；文档需含 `minDepth`–`maxDepth` 范围内的标题。
 
 ---
@@ -134,6 +138,7 @@
 | 配置项                          | 类型    | 默认         | 取值范围                          | 说明                                      |
 | ------------------------------- | ------- | ------------ | --------------------------------- | ----------------------------------------- |
 | `markdownToc.enabled`           | boolean | `true`       | —                                 | 是否在预览中显示 TOC 边栏                 |
+| `markdownPreviewToc.showEditorSwitchButtons` | boolean | `true` | — | 显示编辑器模式切换按钮，修改后即时生效 |
 | `markdownToc.sidebarWidth`      | number  | `260`        | 180–480                           | 边栏宽度（像素）                          |
 | `markdownToc.sidebarPosition`   | string  | `"left"`     | `left` / `right`                  | 边栏位置                                  |
 | `markdownToc.defaultCollapsed`  | boolean | `false`      | —                                 | 打开预览时是否默认整体收起                |

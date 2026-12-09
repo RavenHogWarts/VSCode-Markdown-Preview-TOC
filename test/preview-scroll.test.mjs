@@ -24,7 +24,8 @@ async function configRenderer() {
     format: 'cjs', platform: 'node', external: ['vscode'],
   });
   const module = { exports: {} };
-  const vscode = { commands: { registerCommand() {} }, window: { registerWebviewViewProvider() {} }, workspace: {
+  const vscode = { version: '1.85.0', extensions: { getExtension() {}, onDidChange() {} },
+    commands: { registerCommand() {}, executeCommand() {}, getCommands: async () => [] }, window: { registerWebviewViewProvider() {} }, workspace: {
     onDidChangeConfiguration() {},
     getConfiguration: () => ({ get: (_, fallback) => fallback }),
   } };

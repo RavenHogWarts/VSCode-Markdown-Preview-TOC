@@ -2,7 +2,6 @@
 // The launcher supplies the localhost DevTools endpoint of that test window.
 const vscode = require('vscode');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright-core');
 const { setTimeout: wait } = require('node:timers/promises');
 
 async function until(check, description) {
@@ -16,6 +15,12 @@ async function until(check, description) {
 }
 
 exports.run = async function () {
+  const workspace = vscode.workspace.workspaceFolders[0].uri;
+  if (process.env.MDTOC_TEST_PHASE === 'switch') {
+    await require('./editor-switch-host.cjs').run(until, workspace);
+    return;
+  }
+  const { chromium } = require('playwright-core');
   const browser = await chromium.connectOverCDP(process.env.MDTOC_TEST_ENDPOINT);
   const page = await until(() => browser.contexts().flatMap(c => c.pages()).find(p => p.url().includes('workbench')), 'test workbench');
   const command = (id, ...args) => vscode.commands.executeCommand(id, ...args);
@@ -24,7 +29,6 @@ exports.run = async function () {
       if (await frame.locator(selector).count().catch(() => 0)) return frame;
     }
   }, selector);
-  const workspace = vscode.workspace.workspaceFolders[0].uri;
   const uri = vscode.Uri.joinPath(workspace, 'outline.md');
   if (process.env.MDTOC_TEST_PHASE === 'reopen') {
     const doc = await vscode.workspace.openTextDocument(uri);
@@ -159,6 +163,14 @@ exports.run = async function () {
   await until(async () => await row('Duplicate').count() === 2, 'live rich edit reflected in outline');
   assert.equal(await filter.inputValue(), 'duplicate');
   assert.equal(await sidebar.getByText('Setext heading', { exact: true }).count(), 0);
+  const richEdit = doc.getText();
+  await command('markdownPreviewToc.switchToPreview');
+  await until(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input.viewType === 'vscode.markdown.preview.editor', 'preview after rich edit');
+  await command('markdownPreviewToc.switchToText');
+  await until(() => vscode.window.activeTextEditor?.document === doc && vscode.window.activeTextEditor?.viewColumn === vscode.ViewColumn.Two, 'source after rich edit');
+  assert.equal(doc.getText(), richEdit);
+  assert.equal(doc.isDirty, true);
+  assert.notEqual(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString(), richEdit);
   await doc.save();
   console.log('Verified live symbols, unsaved edits, collapse, source and rich-editor split navigation.');
 

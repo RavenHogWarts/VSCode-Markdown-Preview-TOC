@@ -30,7 +30,7 @@
   ],
   "main": "./dist/extension.js",
   "icon": "media/icon.png",
-  "activationEvents": [],
+  "activationEvents": ["onLanguage:markdown"],
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -43,13 +43,24 @@
       ]
     },
     "commands": [
+      { "command": "markdownPreviewToc.switchToText", "title": "Text Editor", "category": "Markdown Preview TOC", "enablement": "!multipleEditorsSelectedInGroup", "icon": "$(code)" },
+      { "command": "markdownPreviewToc.switchToPreview", "title": "Markdown Preview", "category": "Markdown Preview TOC", "enablement": "!multipleEditorsSelectedInGroup", "icon": "$(eye)" },
+      { "command": "markdownPreviewToc.switchToRich", "title": "Markdown Editor", "category": "Markdown Preview TOC", "enablement": "!multipleEditorsSelectedInGroup && markdownPreviewToc.hasMarkdownEditor", "icon": "$(edit)" },
       { "command": "markdownToc.cycleStyle", "title": "Markdown TOC: Cycle Style", "icon": "$(symbol-color)" }
     ],
     "menus": {
+      "commandPalette": [
+        { "command": "markdownPreviewToc.switchToText", "when": "false" },
+        { "command": "markdownPreviewToc.switchToPreview", "when": "false" },
+        { "command": "markdownPreviewToc.switchToRich", "when": "false" }
+      ],
       "view/title": [
         { "command": "markdownToc.cycleStyle", "when": "view == markdownToc.editor", "group": "navigation" }
       ],
       "editor/title": [
+        { "command": "markdownPreviewToc.switchToText", "when": "config.markdownPreviewToc.showEditorSwitchButtons && !isInDiffEditor && !textCompareEditorActive && !activeCustomEditorTextDiff && !notebookEditorFocused && (activeWebviewPanelId == 'markdown.preview' || (resourceLangId == markdown && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.untitledTextEditor || activeCustomEditorId == 'vscode.markdown.preview.editor' || activeCustomEditorId == 'vscode.markdown.editor')))", "group": "navigation@1" },
+        { "command": "markdownPreviewToc.switchToPreview", "when": "config.markdownPreviewToc.showEditorSwitchButtons && !isInDiffEditor && !textCompareEditorActive && !activeCustomEditorTextDiff && !notebookEditorFocused && (activeWebviewPanelId == 'markdown.preview' || (resourceLangId == markdown && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.untitledTextEditor || activeCustomEditorId == 'vscode.markdown.preview.editor' || activeCustomEditorId == 'vscode.markdown.editor')))", "group": "navigation@2" },
+        { "command": "markdownPreviewToc.switchToRich", "when": "config.markdownPreviewToc.showEditorSwitchButtons && !isInDiffEditor && !textCompareEditorActive && !activeCustomEditorTextDiff && !notebookEditorFocused && (activeWebviewPanelId == 'markdown.preview' || (resourceLangId == markdown && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.untitledTextEditor || activeCustomEditorId == 'vscode.markdown.preview.editor' || activeCustomEditorId == 'vscode.markdown.editor')))", "group": "navigation@3" },
         { "command": "markdownToc.cycleStyle", "when": "activeWebviewPanelId == 'markdown.preview' || activeCustomEditorId == 'vscode.markdown.preview.editor'", "group": "navigation" }
       ]
     },
@@ -63,6 +74,11 @@
     "configuration": {
       "title": "Markdown Preview TOC",
       "properties": {
+        "markdownPreviewToc.showEditorSwitchButtons": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "在 Markdown 编辑器标题栏显示三个模式切换按钮。"
+        },
         "markdownToc.enabled": {
           "type": "boolean",
           "default": true,

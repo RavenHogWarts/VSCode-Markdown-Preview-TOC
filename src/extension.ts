@@ -19,9 +19,11 @@ import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
 
 import { registerEditorToc } from './editorToc';
+import { registerEditorSwitch } from './editorSwitch';
 import { readConfig } from './config';
 
 export function activate(context: vscode.ExtensionContext) {
+  registerEditorSwitch(context);
   registerEditorToc(context);
   // 配置变化时刷新预览（meta 在渲染期写入，必须刷新才能再生效）。
   context.subscriptions.push(

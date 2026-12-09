@@ -24,13 +24,13 @@ try {
   const port = portProbe.address().port;
   portProbe.close();
   await once(portProbe, 'close');
-  for (const phase of ['edit', 'reopen']) {
+  for (const phase of (process.env.MDTOC_SWITCH_ONLY ? ['switch'] : ['switch', 'edit', 'reopen'])) {
     const child = spawn(executable, [
       '--new-window', '--disable-extensions', '--disable-updates', '--disable-workspace-trust',
       '--skip-welcome', '--skip-release-notes', '--user-data-dir=' + data, '--extensions-dir=' + join(temp, 'extensions'),
       '--extensionDevelopmentPath=' + resolve('.'), '--extensionTestsPath=' + resolve('test/editor-host.cjs'),
       '--remote-debugging-port=' + port, workspace,
-    ], { stdio: 'inherit', env: { ...process.env, MDTOC_TEST_PHASE: phase, MDTOC_TEST_ENDPOINT: 'http://127.0.0.1:' + port } });
+    ], { stdio: 'inherit', env: { ...process.env, MDTOC_TEST_PHASE: phase, MDTOC_TEST_NODE: process.execPath, MDTOC_TEST_ENDPOINT: 'http://127.0.0.1:' + port } });
     const timeout = setTimeout(() => child.kill(), 90000);
     try {
       const [code] = await once(child, 'exit');
